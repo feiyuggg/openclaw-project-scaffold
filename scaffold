@@ -569,15 +569,32 @@ EOF
 EOF
 }
 
-# ============ 主程序 ============
+# ============ 子命令处理 ============
 
-# 项目类型
-PROJECT_TYPE=$1
-PROJECT_NAME=$2
+# 检查是否是子命令
+if [ "$1" == "init-spec-kit" ]; then
+  shift
+  exec "$(dirname "$0")/scaffold-init-spec-kit" "$@"
+fi
+
+if [ "$1" == "create" ]; then
+  shift
+  # 继续执行正常的创建流程
+  PROJECT_TYPE=$1
+  PROJECT_NAME=$2
+  shift 2
+else
+  # 兼容旧用法: scaffold <type> <name>
+  PROJECT_TYPE=$1
+  PROJECT_NAME=$2
+  shift 2
+fi
 
 # 检查参数
 if [ -z "$PROJECT_TYPE" ] || [ -z "$PROJECT_NAME" ]; then
-  echo "Usage: scaffold <type> <name> [options]"
+  echo "Usage: scaffold create <type> <name> [options]"
+  echo "   or: scaffold <type> <name> [options]"
+  echo "   or: scaffold init-spec-kit [--ai <agent>]"
   echo ""
   echo "Types: python, nodejs, react, vue, fastapi, cli"
   echo "Options:"

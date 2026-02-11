@@ -1,0 +1,234 @@
+#!/bin/bash
+#
+# Initialize Spec-Kit in existing project
+# Usage: scaffold init-spec-kit [--ai claude|copilot|gemini|codebuddy]
+
+set -e
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m'
+
+# Default values
+AI_AGENT="claude"
+SCRIPT_TYPE="sh"
+
+echo -e "${BLUE}Initializing Spec-Kit for this project...${NC}"
+
+# Parse arguments
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --ai)
+      AI_AGENT="$2"
+      shift 2
+      ;;
+    --script)
+      SCRIPT_TYPE="$2"
+      shift 2
+      ;;
+    *)
+      echo -e "${RED}Unknown option: $1${NC}"
+      echo "Usage: scaffold init-spec-kit [--ai claude|copilot|gemini|codebuddy]"
+      exit 1
+      ;;
+  esac
+done
+
+# Check if already initialized
+if [ -d ".claude/commands" ] || [ -d ".specify" ]; then
+  echo -e "${YELLOW}Spec-Kit appears to be already initialized.${NC}"
+  read -p "Reinitialize? (y/N): " -n 1 -r
+  echo
+  if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+    echo "Cancelled."
+    exit 0
+  fi
+fi
+
+# Create directory structure
+echo -e "${YELLOW}Creating Spec-Kit directory structure...${NC}"
+mkdir -p .claude/commands
+mkdir -p .specify/memory
+mkdir -p .specify/scripts/bash
+mkdir -p .specify/templates
+mkdir -p specs
+
+# Check for uv
+if ! command -v uv &> /dev/null; then
+  echo -e "${YELLOW}Installing uv package manager...${NC}"
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+fi
+
+# Install specify-cli if not already installed
+if ! command -v specify &> /dev/null; then
+  echo -e "${YELLOW}Installing specify-cli...${NC}"
+  uv tool install specify-cli --from git+https://github.com/github/spec-kit.git
+fi
+
+# Download latest Spec-Kit release
+echo -e "${YELLOW}Downloading Spec-Kit templates...${NC}"
+LATEST_RELEASE=$(curl -s https://api.github.com/repos/github/spec-kit/releases/latest | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+TEMPLATE_URL="https://github.com/github/spec-kit/releases/download/${LATEST_RELEASE}/spec-kit-template-${AI_AGENT}-${SCRIPT_TYPE}-${LATEST_RELEASE}.zip"
+
+TEMP_DIR=$(mktemp -d)
+cd "$TEMP_DIR"
+
+curl -L -o template.zip "$TEMPLATE_URL" 2>/dev/null || {
+  echo -e "${YELLOW}Could not download release, cloning repository...${NC}"
+  git clone --depth 1 https://github.com/github/spec-kit.git spec-kit-temp
+  cd spec-kit-temp
+}
+
+# Extract and copy files
+if [ -f "template.zip" ]; then
+  unzip -q template.zip
+  TEMPLATE_DIR="."
+else
+  TEMPLATE_DIR="."
+fi
+
+# Copy command files
+echo -e "${YELLOW}Installing Spec-Kit commands...${NC}"
+if [ -d "${TEMPLATE_DIR}/.claude/commands" ]; then
+  cp -r "${TEMPLATE_DIR}/.claude/commands/"* "$OLDPWD/.claude/commands/"
+fi
+
+# Copy scripts
+echo -e "${YELLOW}Installing scripts...${NC}"
+if [ -d "${TEMPLATE_DIR}/.specify/scripts" ]; then
+  cp -r "${TEMPLATE_DIR}/.specify/scripts/"* "$OLDPWD/.specify/"
+fi
+
+# Copy templates
+echo -e "${YELLOW}Installing templates...${NC}"
+if [ -d "${TEMPLATE_DIR}/.specify/templates" ]; then
+  cp -r "${TEMPLATE_DIR}/.specify/templates/"* "$OLDPWD/.specify/templates/"
+fi
+
+# Make scripts executable
+chmod +x "$OLDPWD/.specify/scripts/bash/"*.sh 2>/dev/null || true
+
+# Create initial constitution
+echo -e "${YELLOW}Creating initial constitution...${NC}"
+cat > "$OLDPWD/.specify/memory/constitution.md" << 'EOF'
+# Project Constitution
+
+## Core Principles
+
+### 1. Code Quality
+- Write clean, readable code
+- Follow language-specific best practices
+- Use meaningful variable and function names
+- Add comments for complex logic
+
+### 2. User Experience
+- Design intuitive interfaces
+- Provide clear feedback for user actions
+- Ensure responsive and performant interactions
+- Consider accessibility (keyboard navigation, ARIA labels)
+
+### 3. Modern Practices
+- Use current stable versions of technologies
+- Follow established design patterns
+- Implement proper error handling
+- Write tests for critical functionality
+
+### 4. Maintainability
+- Keep code modular and DRY
+- Document APIs and complex functions
+- Use type safety (TypeScript, type hints)
+- Structure projects logically
+
+## Technology Preferences
+
+- Prefer functional components over class components (React)
+- Use hooks for state management
+- Prefer composition over inheritance
+- Use CSS frameworks (Tailwind, Bootstrap) for rapid development
+
+## Success Criteria
+
+- All functional requirements met
+- Code passes linting and type checks
+- Tests pass (if applicable)
+- UI is responsive and accessible
+- Performance is acceptable
+EOF
+
+# Create example spec directory
+echo -e "${YELLOW}Creating example spec...${NC}"
+mkdir -p "$OLDPWD/specs/000-example"
+cat > "$OLDPWD/specs/000-example/spec.md" << 'EOF'
+# Example Feature Specification
+
+## Overview
+This is an example spec to demonstrate the Spec-Driven Development workflow.
+
+## User Scenarios
+
+### Scenario 1: Basic Usage
+User wants to perform some action with the application.
+
+## Functional Requirements
+
+### FR1: Core Feature
+- **FR1.1**: User can perform action X
+- **FR1.2**: System responds with appropriate feedback
+
+## Success Criteria
+
+- [ ] Feature works as described
+- [ ] Code is clean and tested
+- [ ] Documentation is complete
+
+## Assumptions
+
+- User has basic familiarity with the application
+- Standard browser capabilities are available
+EOF
+
+cat > "$OLDPWD/specs/000-example/plan.md" << 'EOF'
+# Implementation Plan: Example Feature
+
+## Technology Choices
+
+- Frontend: React + TypeScript
+- Styling: Tailwind CSS
+- State: React Hooks
+
+## Implementation Steps
+
+1. Create component structure
+2. Implement core functionality
+3. Add styling
+4. Write tests
+5. Review and refine
+EOF
+
+# Cleanup
+cd "$OLDPWD"
+rm -rf "$TEMP_DIR"
+
+# Success message
+echo ""
+echo -e "${GREEN}✅ Spec-Kit initialized successfully!${NC}"
+echo ""
+echo -e "${BLUE}Available commands:${NC}"
+echo "  /speckit.constitution   - Establish project principles"
+echo "  /speckit.specify        - Create feature specification"
+echo "  /speckit.plan           - Create implementation plan"
+echo "  /speckit.tasks          - Generate actionable tasks"
+echo "  /speckit.implement      - Execute implementation"
+echo "  /speckit.clarify        - Clarify requirements (optional)"
+echo "  /speckit.analyze        - Analyze consistency (optional)"
+echo "  /speckit.checklist      - Generate checklists (optional)"
+echo ""
+echo -e "${YELLOW}Next steps:${NC}"
+echo "1. Review .specify/memory/constitution.md"
+echo "2. Start with: /speckit.constitution"
+echo "3. Then use: /speckit.specify <your feature description>"
+echo ""
+echo -e "${BLUE}Happy Spec-Driven Developing! 🚀${NC}"
